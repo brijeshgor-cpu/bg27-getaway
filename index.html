@@ -430,13 +430,13 @@ function wreckCop(c,why){
 
 function spawnTraffic(){
   const band=G.traffic.filter(c=>c.y<SPAWN_Y+carH*1.9);
-  const used=new Set(band.map(c=>c.lane));
+  const used=new Set(band.map(c=>c.lane));for(const c of band)if(c.from!==undefined)used.add(c.from);
   if(ZEN){if(G.safeLane===undefined){G.safeLane=Math.floor(LANES/2);G.safeT=3}used.add(G.safeLane);if(G.safePrev!==undefined&&G.t-G.safeAt<1.2)used.add(G.safePrev)}
   const free=[];for(let i=0;i<LANES;i++)if(!used.has(i))free.push(i);
   if(free.length<=(ZEN?0:1))return;
   const lane=pick(free),truck=Math.random()<0.15;
   G.traffic.push({lane,x:laneX(lane),y:SPAWN_Y-carH*(truck?1.6:1),w:carW*(truck?1.12:1),h:carH*(truck?1.55:1),
-    v:ZEN?700:rand(720,960)*(truck?0.85:1),col:pick(COLORS),truck,passed:false});
+    v:ZEN?700:rand(720,960)*(truck?0.85:1),col:pick(COLORS),truck,passed:false,weave:ZEN&&!truck&&Math.random()<0.4,wT:rand(0.3,1.8),sig:0,dir:0,vx:0});
 }
 function spawnCop(){
   G.cops.push({x:clamp(player.x+rand(-laneW,laneW),roadX+carW*0.6,roadX+roadW-carW*0.6),y:H+carH*1.5,vx:0,vy:-250,
@@ -539,7 +539,7 @@ function update(dt){
 
   // spawning
   if(ZEN){if(g.safeLane===undefined){g.safeLane=Math.floor(LANES/2)}g.safeT=(g.safeT||3)-dt;if(g.safeT<=0){const c=g.safeLane+(Math.random()<0.5?-1:1);
-    if(c>=0&&c<LANES&&!g.traffic.some(t=>t.lane===c&&t.y<SPAWN_Y+carH*6)){g.safePrev=g.safeLane;g.safeLane=c;g.safeAt=g.t;g.safeT=rand(2.5,5)}else g.safeT=0.3}}
+    if(c>=0&&c<LANES&&!g.traffic.some(t=>(t.lane===c||t.from===c||t.lane+t.dir===c)&&t.y<SPAWN_Y+carH*6)){g.safePrev=g.safeLane;g.safeLane=c;g.safeAt=g.t;g.safeT=rand(2.5,5)}else g.safeT=0.3}}
   g.spawnT-=dt;if(g.spawnT<=0){spawnTraffic();if(ZEN){if(Math.random()<0.55)spawnTraffic();g.spawnT=Math.max(0.2,0.42-g.t*0.003)*rand(0.75,1.2)}else g.spawnT=Math.max(0.34,1.05-g.t*0.008)*rand(0.75,1.25)}
   g.itemT-=dt;if(g.itemT<=0){spawnItem();g.itemT=rand(1.1,2.3)}
   g.padT-=dt;if(g.padT<=0){g.obst.unshift({type:'pad',x:laneX(Math.floor(Math.random()*LANES)),y:SPAWN_Y-carH,w:laneW*0.78,h:carH*0.95,anim:0});g.padT=rand(3,5.5)}
@@ -558,6 +558,21 @@ function update(dt){
   // traffic
   const tr=g.traffic;
   for(const c of tr)c.y+=(g.speed-c.v)*dt;
+  if(ZEN){
+    const occ=(ln,y,me)=>tr.some(o=>o!==me&&(o.lane===ln||o.from===ln)&&Math.abs(o.y-y)<carH*2.3);
+    for(const c of tr){
+      if(c.sig>0){c.sig-=dt;if(c.sig<=0){c.from=c.lane;c.lane+=c.dir}}
+      const tx=laneX(c.lane),dx=tx-c.x;c.vx=clamp(dx*5,-laneW*2.2,laneW*2.2);c.x+=c.vx*dt;
+      if(c.from!==undefined&&Math.abs(dx)<2){c.x=tx;c.from=undefined;c.dir=0;c.vx=0}
+      if(!c.weave||c.sig>0||c.from!==undefined)continue;
+      c.wT-=dt;if(c.wT>0)continue;c.wT=rand(0.9,2.4);
+      if(c.y<SPAWN_Y+carH*2||c.y>player.y-carH*1.8)continue;
+      const opts=[c.lane-1,c.lane+1].filter(l=>l>=0&&l<LANES&&l!==g.safeLane&&!(g.safePrev===l&&g.t-g.safeAt<1.5)&&!occ(l,c.y,c));
+      if(!opts.length)continue;const t=pick(opts);
+      const band=new Set();for(const o of tr)if(o!==c&&Math.abs(o.y-c.y)<carH*1.6){band.add(o.lane);if(o.from!==undefined)band.add(o.from)}band.add(t);band.add(c.lane);
+      if(band.size>=LANES)continue;
+      c.dir=t-c.lane;c.sig=0.55}
+  }
   for(const a of tr)for(const b of tr)if(a!==b&&a.lane===b.lane&&a.y<b.y&&b.y-a.y<(a.h+b.h)/2+10)b.v=Math.min(b.v,a.v);
   for(const c of tr){
     if(g.air<0.15&&hit(player.x,player.y,carW,carH,c.x,c.y,c.w,c.h)){c.dead=true;burst(c.x,c.y+c.h/2,16,['#aaa','#666','#ffd34d']);spawnDebris(c,[c.col,'#222222','#cccccc'],8);damage();continue}
@@ -779,7 +794,7 @@ function render(){
   if(G){
     for(const it of G.items)placed(it.x,it.y,()=>drawItem(it));
     for(const o of G.obst)placed(o.x,o.y,()=>drawObst(o));
-    for(const c of G.traffic)placed(c.x,c.y,()=>drawCar(c.x,c.y,c.w,c.h,c.col,{truck:c.truck,braking:c.v<800}));
+    for(const c of G.traffic)placed(c.x,c.y,()=>{drawCar(c.x,c.y,c.w,c.h,c.col,{truck:c.truck,braking:c.v<800,rot:(c.vx||0)*0.0011});if((c.sig>0||c.from!==undefined)&&Math.sin(G.t*22)>0)for(const fy of [0.45,-0.45])glow(c.x+c.dir*c.w*0.5,c.y+c.h*fy,14,'rgba(255,170,30,.95)')});
     for(const c of G.cops)placed(c.x,c.y,()=>drawCar(c.x,c.y,carW,carH,'#121418',{cop:true,siren:c.siren,warn:c.mode==='lunge'||(c.mode==='follow'&&c.lungeT<0.35&&c.cool<=0),rot:c.vx*0.0012}));
     if(state!=='over'||Math.floor(performance.now()/120)%2){
       ctx.globalAlpha=(G.inv>0&&Math.floor(G.t*20)%2)?0.45:1;
@@ -1241,7 +1256,7 @@ function render3(){
       else if(o.type==='fence')dr(MS.fence,x,0,z,yw,wU,1,1);
       else if(o.type==='block'){drawCar3('cop',x,z,yw+Math.PI/2,carW,carH,'#121418',false,o.siren);shadows.push([x,z,yw+Math.PI/2,carW*K3,carH*KZ])}
     }
-    for(const c of g.traffic){const [x,z,th]=at3(c.x,c.y);drawCar3(c.truck?'truck':'car',x,z,-th,c.w,c.h,c.col,false);shadows.push([x,z,-th,c.w*K3,c.h*KZ])}
+    for(const c of g.traffic){const [x,z,th]=at3(c.x,c.y);drawCar3(c.truck?'truck':'car',x,z,-th-(c.vx||0)*0.0011,c.w,c.h,c.col,false);shadows.push([x,z,-th,c.w*K3,c.h*KZ])}
     for(const c of g.cops){const [x,z,th]=at3(c.x,c.y),yw=-th-c.vx*0.0012;drawCar3('cop',x,z,yw,carW,carH,'#121418',false,c.siren);shadows.push([x,z,yw,carW*K3,carH*KZ])}
     const [px,pz,pth]=at3(player.x,player.y),pyw=-pth-player.tilt-(g.spin>0?Math.sin(g.t*22)*0.6*Math.min(1,g.spin):0);
     const showP=state!=='over'?!(g.inv>0&&Math.floor(g.t*20)%2):Math.floor(performance.now()/120)%2;
@@ -1266,6 +1281,7 @@ function render3(){
       for(const c of g.traffic){const [x,z,th]=at3(c.x,c.y);lights(x,z,-th,c.w*K3,c.h*KZ)}
       const [px,pz,pth]=at3(player.x,player.y);lights(px,pz,-pth,carW*K3,carH*KZ,1.0);
       if(g.fast){const [ex,ez]=loc3(px,pz,-pth,0,carH*KZ/2+0.5),p=proj(ex,0.15,ez);if(p)glow(p[0],p[1],1.6*pxu(p[2]),'rgba(70,170,255,.55)')}}}
+  if(g)for(const c of g.traffic)if((c.sig>0||c.from!==undefined)&&Math.sin(g.t*22)>0){for(const fy of [0.45,-0.45]){const [x,z]=at3(c.x+c.dir*c.w*0.45,c.y+c.h*fy),p=proj(x,0.45,z);if(p)glow(p[0],p[1],0.9*pxu(p[2]),'rgba(255,170,30,.85)')}}
   if(g){for(const c of g.cops){const [x,z]=at3(c.x,c.y),p=proj(x,carW*K3*0.95,z);if(p){const on=Math.sin(c.siren*16)>0;glow(p[0],p[1],2.3*pxu(p[2]),on?`rgba(255,40,60,${0.28+0.4*n})`:`rgba(40,100,255,${0.28+0.4*n})`)}}
     for(const o of g.obst)if(o.type==='block'){const [x,z]=at3(o.x,o.y),p=proj(x,carW*K3*0.95,z);if(p)glow(p[0],p[1],2.3*pxu(p[2]),Math.sin(o.siren*16)>0?'rgba(255,40,60,.35)':'rgba(40,100,255,.35)')}
     if(g.heli){const [hx,hz]=at3(g.heli.x,g.heli.y),p=proj(hx,0,hz);if(p)glow(p[0],p[1],5*pxu(p[2]),'rgba(255,250,210,.38)')}}
