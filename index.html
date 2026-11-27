@@ -120,6 +120,7 @@ h2{font-family:"Russo One",sans-serif;font-weight:400;font-size:40px;margin:0;co
   <button class="btn" id="playB">PLAY</button>
   <button class="btn ghost" id="garageB">GARAGE</button>
   <div class="row2"><button class="btn ghost sm" id="viewB">VIEW: 3D</button><button class="btn ghost sm" id="timeB">TIME: NIGHT</button></div>
+  <div class="row2"><button class="btn ghost sm" id="modeB">MODE: POLICE CHASE</button></div>
   <div class="bankline" id="bankT"></div>
   <div class="best" id="bestT"></div>
   <div class="board" id="lbT"></div>
@@ -189,8 +190,9 @@ const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 const laneX=i=>roadX+laneW*(i+0.5);
 const hash=k=>{const s=Math.sin(k*127.1+311.7)*43758.5453;return s-Math.floor(s)};
 
-function loadBest(){try{return +localStorage.getItem('gd_best')||0}catch(e){return 0}}
-function saveBest(v){try{localStorage.setItem('gd_best',v)}catch(e){}}
+const bestKey=()=>ZEN?'gd_zbest':'gd_best';
+function loadBest(){try{return +localStorage.getItem(bestKey())||0}catch(e){return 0}}
+function saveBest(v){try{localStorage.setItem(bestKey(),v)}catch(e){}}
 
 function resize(){
   DPR=Math.min(window.devicePixelRatio||1,2);W=innerWidth;H=innerHeight;
@@ -227,6 +229,7 @@ const stageIdx=d=>Math.max(0,Math.floor(d/ZONE_LEN));
 const stageAt=d=>STAGES[stageIdx(d)%STAGES.length];
 const placeAt=d=>PLACES[stageAt(d).p];
 const TUN0=30000,TUNE=60000,TUNL=4500,tunnelAt=d=>d>=TUN0&&((d-TUN0)%TUNE)<TUNL,tunIdx=d=>Math.floor((d-TUN0)/TUNE);
+let ZEN=false;try{ZEN=localStorage.getItem('gd_mode')==='zen'}catch(e){}
 let TIMEM='night';try{TIMEM=localStorage.getItem('gd_time')==='day'?'day':'night'}catch(e){}
 const WX={night:TIMEM==='night'?1:0,rain:0,snow:0,cloud:0};
 let drops=[],lastStage=-1;
@@ -422,6 +425,7 @@ function spawnCop(){
 function spawnItem(){
   const r=Math.random();
   const type=(r<0.07&&G.hp<G.maxHp)?'fix':r<0.12?'shield':r<0.16?'emp':r<0.2?'smoke':r<0.26?'oilc':r<0.48?'can':'cash';
+  if(ZEN&&(type==='emp'||type==='smoke'||type==='oilc'))return spawnItem();
   G.items.push({type,x:laneX(Math.floor(Math.random()*LANES)),y:SPAWN_Y-30,bob:Math.random()*6});
 }
 function spawnObst(){
@@ -468,7 +472,7 @@ function dropHeat(msg){const g=G;if(g.stars<=1)return false;g.heatOff=g.t-(g.sta
   floatText(W/2,H*0.3,msg+' - WANTED '+'★'.repeat(g.stars),'#9be15d',20);g.score+=300;blip(784,0.15,'triangle',0.12);blip(523,0.25,'triangle',0.12,0,0.12);return true}
 function fireEMP(){const g=G;let n=0;for(const c of g.cops)if(Math.abs(c.y-player.y)<H){c.emp=3.5;c.mode='follow';c.lungeT=rand(2,3.5);n++}
   g.empT=0.6;floatText(player.x,player.y-carH,n?'EMP! '+n+' COP'+(n>1?'S':'')+' DOWN':'EMP!','#ffd34d',24);burst(player.x,player.y,40,['#ffe680','#9fd0ff','#ffffff'],420,4);noiseSnd(0.6,0.4,'bandpass',4000,200,2);blip(120,0.6,'sawtooth',0.2,0.3)}
-function dropOil(){if(state!=='play'||!G)return;if(G.oil<=0){floatText(W/2,H*0.5,'NO OIL LEFT','#b59cff',18);return}
+function dropOil(){if(state!=='play'||!G||ZEN)return;if(G.oil<=0){floatText(W/2,H*0.5,'NO OIL LEFT','#b59cff',18);return}
   G.oil--;G.obst.push({type:'oil',x:player.x,y:player.y+carH*1.1,w:laneW*0.9,h:carH*0.7,used:true});floatText(player.x,player.y-carH,'OIL DROPPED','#b59cff',18);noiseSnd(0.4,0.25,'lowpass',800,200)}
 function spawnDebris(o,cols,n){const g=G;for(let i=0;i<n;i++){const col=pick(cols);g.debris.push({x:o.x+rand(-12,12),y:o.y+rand(-8,8),h:0.2+Math.random()*0.4,vx:rand(-260,260),vy:-g.speed*rand(0.25,0.7),vh:rand(4,9),rot:Math.random()*6,vr:rand(-8,8),col,c3:hex3(col),s:rand(0.12,0.32),life:rand(1.4,2.2)})}
   if(g.debris.length>120)g.debris.splice(0,g.debris.length-120)}
@@ -485,8 +489,8 @@ function spawnRoadblock(){
 }
 function update(dt){
   const g=G;g.t+=dt;
-  const prev=g.stars;g.stars=clamp(1+Math.floor((g.t-g.heatOff)/18),1,5);
-  if(g.stars>prev){
+  const prev=g.stars;g.stars=ZEN?0:clamp(1+Math.floor((g.t-g.heatOff)/18),1,5);
+  if(!ZEN&&g.stars>prev){
     floatText(W/2,H*0.34,'WANTED LEVEL '+'★'.repeat(g.stars),'#ffd34d',24);blip(520,0.18,'square',0.12);setTimeout(()=>blip(780,0.25,'square',0.12),160);
     if(g.stars===5&&!g.heli){g.heli={x:player.x,y:-120,r:0};floatText(W/2,H*0.4,'HELICOPTER INCOMING','#9fd0ff',20)}
   }
@@ -517,6 +521,7 @@ function update(dt){
   g.spawnT-=dt;if(g.spawnT<=0){spawnTraffic();g.spawnT=Math.max(0.34,1.05-g.t*0.008)*rand(0.75,1.25)}
   g.itemT-=dt;if(g.itemT<=0){spawnItem();g.itemT=rand(1.1,2.3)}
   g.padT-=dt;if(g.padT<=0){g.obst.unshift({type:'pad',x:laneX(Math.floor(Math.random()*LANES)),y:SPAWN_Y-carH,w:laneW*0.78,h:carH*0.95,anim:0});g.padT=rand(3,5.5)}
+  if(ZEN){g.obstT=9;g.rbT=9;g.copT=9}
   g.obstT-=dt;if(g.obstT<=0){spawnObst();g.obstT=Math.max(2.2,rand(3.5,6)-g.stars*0.35)}
   g.rbT-=dt;if(g.rbT<=0){spawnRoadblock();g.rbT=Math.max(5,rand(8,14)-g.stars*0.6)}
   g.radioT-=dt;if(g.radioT<=0){g.radioT=rand(9,16);if(g.cops.length)floatText(W/2,safeTop+150,pick(RADIO),'#9fd0ff',13)}
@@ -526,7 +531,7 @@ function update(dt){
   if(g.heli){const h=g.heli;h.x+=(player.x-h.x)*dt*0.9;h.y+=(player.y-h.y)*dt*0.7;h.r+=dt*30;inLight=Math.hypot(h.x-player.x,h.y-player.y)<95}
   g.copT-=dt*(inLight?2.3:1);
   const maxCops=Math.min(6,g.stars+(g.stars>=4?1:0));
-  if(g.copT<=0){if(g.cops.length<maxCops)spawnCop();g.copT=Math.max(1.3,5.2-g.stars*0.8)*rand(0.8,1.2)}
+  if(!ZEN&&g.copT<=0){if(g.cops.length<maxCops)spawnCop();g.copT=Math.max(1.3,5.2-g.stars*0.8)*rand(0.8,1.2)}
 
   // traffic
   const tr=g.traffic;
@@ -802,7 +807,8 @@ function drawHUD(){
     ctx.font='18px "Russo One",sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillStyle='#fff';ctx.fillText(g.hp+' / '+g.maxHp,40,y+1)}
   // stars
   ctx.font='20px Inter,sans-serif';ctx.textAlign='left';
-  for(let i=0;i<5;i++){ctx.fillStyle=i<g.stars?'#ffd34d':'rgba(255,255,255,.22)';ctx.fillText('★',10+i*20,top+44)}
+  if(ZEN){ctx.font='700 14px Inter,sans-serif';ctx.fillStyle='#7fe0c4';ctx.fillText('ZEN MODE',10,top+44)}
+  else for(let i=0;i<5;i++){ctx.fillStyle=i<g.stars?'#ffd34d':'rgba(255,255,255,.22)';ctx.fillText('★',10+i*20,top+44)}
   // score
   ctx.textAlign='center';ctx.font='30px "Russo One",Inter,sans-serif';ctx.lineWidth=5;ctx.strokeStyle='rgba(0,0,0,.6)';
   const s=Math.floor(g.score).toLocaleString();ctx.strokeText(s,W/2,top+18);ctx.fillStyle='#fff';ctx.fillText(s,W/2,top+18);
@@ -816,7 +822,7 @@ function drawHUD(){
     ctx.font='700 10px Inter,sans-serif';ctx.fillStyle='rgba(255,255,255,.7)';ctx.fillText('KM/H',gx,gy+18);
     ctx.textAlign='left';ctx.font='17px "Russo One",sans-serif';ctx.fillStyle='#5dff9a';ctx.fillText('$'+g.cash.toLocaleString(),12,gy-Rg-22);
     let px2=12;const tag=(t,c)=>{ctx.font='700 12px Inter,sans-serif';const w=ctx.measureText(t).width+14;ctx.fillStyle=c;rr(px2,gy-Rg-58,w,22,11);ctx.fill();ctx.fillStyle='#fff';ctx.fillText(t,px2+7,gy-Rg-47);px2+=w+6};
-    tag('OIL x'+g.oil+' ↓','rgba(91,63,168,.88)');if(g.shieldT>0)tag('SHIELD '+Math.ceil(g.shieldT)+'s','rgba(42,157,255,.88)');if(g.smokeT>0)tag('SMOKE','rgba(110,118,130,.88)');
+    if(!ZEN)tag('OIL x'+g.oil+' ↓','rgba(91,63,168,.88)');if(g.shieldT>0)tag('SHIELD '+Math.ceil(g.shieldT)+'s','rgba(42,157,255,.88)');if(g.smokeT>0)tag('SMOKE','rgba(110,118,130,.88)');
     if(g.calmT>4&&g.stars>1)tag('LOSING THEM '+Math.ceil(20-g.calmT)+'s','rgba(31,174,91,.88)')}
   if(g.turbo>0){ctx.textAlign='center';ctx.fillStyle='rgba(0,0,0,.5)';rr(W/2-60,top+58,120,12,6);ctx.fill();ctx.fillStyle='#19e6ff';rr(W/2-60,top+58,120*g.turbo/2.6,12,6);ctx.fill()}
   nfill.style.width=g.nitro+'%';nitroEl.classList.toggle('on',g.boost);const full=!g.boost&&g.nitro>=100;nitroEl.classList.toggle('full',full);
@@ -1263,7 +1269,7 @@ function mouseX(cx){return V3?roadX+clamp(cx/W,0,1)*roadW:cx-offAt(player.y)}
 /* ---------- flow ---------- */
 function show(id){for(const o of ['title','paused','over','garage'])$(o).classList.toggle('hidden',o!==id)}
 function setPlayUI(on){for(const id of ['pauseB','soundB','nitro'])$(id).classList.toggle('hidden',!on)}
-function startGame(){initAudio();startMusic();lastStage=-1;newGame();floatText(W/2,H*0.55,'SWIPE DOWN TO DROP OIL','#b59cff',18);state='play';show(null);setPlayUI(true);nitroHeld=false}
+function startGame(){initAudio();startMusic();lastStage=-1;newGame();floatText(W/2,H*0.55,ZEN?'ZEN MODE - JUST TRAFFIC':'SWIPE DOWN TO DROP OIL',ZEN?'#7fe0c4':'#b59cff',18);state='play';show(null);setPlayUI(true);nitroHeld=false}
 function pause(){if(state!=='play')return;state='paused';stopMusic();show('paused');hushSoon()}
 function resume(){if(state!=='paused')return;initAudio();startMusic();state='play';show(null);lastT=performance.now()}
 function gameOver(){
@@ -1273,16 +1279,17 @@ function gameOver(){
   const sc=Math.floor(G.score),best=loadBest(),isBest=sc>best;if(isBest)saveBest(sc);
   $('finalS').textContent=sc.toLocaleString();$('nb').classList.toggle('hidden',!isBest);
   const m=Math.floor(G.t/60),s=Math.floor(G.t%60);
-  const rows=[['Time',m+':'+String(s).padStart(2,'0')],['Cash','$'+G.cash.toLocaleString()],['Cops wrecked',G.wrecked],['Near misses',G.nm],['Boosters',G.pads],['Traps hit',G.traps],['Stunt jumps',G.stunts],['Smashed',G.smashed]];
+  const rows=[['Time',m+':'+String(s).padStart(2,'0')],['Cash','$'+G.cash.toLocaleString()],...(ZEN?[]:[['Cops wrecked',G.wrecked]]),['Near misses',G.nm],['Boosters',G.pads],['Traps hit',G.traps],['Stunt jumps',G.stunts],['Smashed',G.smashed]];
   const st=$('stats');st.textContent='';
   for(const [k,v] of rows){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=k;dd.textContent=v;st.append(dt,dd)}
   const run={name:NAME,score:sc,cash:G.cash,stars:G.stars,time:Math.round(G.t),at:Date.now()};
   $('rankM').textContent='';
   SAVE.bank+=G.cash;persist();$('bankO').textContent='+'+money(G.cash)+' banked - Bank '+money(SAVE.bank);
-  recordRun(run).then(res=>{$('rankM').textContent=rankText(run,res)});
+  if(ZEN)$('rankM').textContent='Zen run - not ranked in the league';
+  else recordRun(run).then(res=>{$('rankM').textContent=rankText(run,res)});
   setTimeout(()=>{if(state==='over')show('over')},900);
 }
-function bestLabel(){const b=loadBest();$('bestT').textContent=b?'Your best: '+b.toLocaleString():'';$('bankT').textContent='Bank '+money(SAVE.bank)+' - Driving: '+curCar().name}
+function bestLabel(){const b=loadBest();$('bestT').textContent=b?'Your '+(ZEN?'zen ':'')+'best: '+b.toLocaleString():'';$('bankT').textContent='Bank '+money(SAVE.bank)+' - Driving: '+curCar().name}
 
 function loop(now){
   const dt=Math.min(0.05,(now-lastT)/1000||0);lastT=now;
@@ -1335,11 +1342,13 @@ $('garageO').addEventListener('click',()=>openGarage('over'));
 $('viewB').addEventListener('click',()=>setView(V3?'2d':'3d'));
 function setTime(m){TIMEM=m==='day'?'day':'night';try{localStorage.setItem('gd_time',TIMEM)}catch(e){}WX.night=TIMEM==='night'?1:0;const b=$('timeB');if(b)b.textContent='TIME: '+(TIMEM==='night'?'NIGHT':'DAY')}
 $('timeB').addEventListener('click',()=>setTime(TIMEM==='night'?'day':'night'));
+function setMode(z){ZEN=!!z;try{localStorage.setItem('gd_mode',ZEN?'zen':'chase')}catch(e){}const b=$('modeB');if(b)b.textContent='MODE: '+(ZEN?'ZEN (NO POLICE)':'POLICE CHASE');bestLabel()}
+$('modeB').addEventListener('click',()=>setMode(!ZEN));setMode(ZEN);
 $('garBack').addEventListener('click',()=>{show(garFrom);bestLabel()});
 $('soundB').addEventListener('click',()=>{muted=!muted;$('soundB').style.opacity=muted?0.4:1;if(master)master.gain.value=muted?0:0.8});
 
 setView(wantView);setTime(TIMEM);bestLabel();renderBoards();initLeague();requestAnimationFrame(t=>{lastT=t;requestAnimationFrame(loop)});
-window.__gd={dropOil,fireEMP,spawnRoadblock,setTime,get musicOn(){return musicOn},get mStep(){return mStep},setView,get V3(){return V3},WX,SAVE,renderGarage,offAt,get AC(){return AC},get G(){return G},get state(){return state},startGame,player,keys,fireNitro,spawnObst};
+window.__gd={setMode,dropOil,fireEMP,spawnRoadblock,setTime,get musicOn(){return musicOn},get mStep(){return mStep},setView,get V3(){return V3},WX,SAVE,renderGarage,offAt,get AC(){return AC},get G(){return G},get state(){return state},startGame,player,keys,fireNitro,spawnObst};
 }
 </script>
 </body>
