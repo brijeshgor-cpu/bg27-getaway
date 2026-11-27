@@ -335,19 +335,22 @@ function whoosh(){noiseSnd(0.9,0.35,'bandpass',300,3500,2);blip(90,0.9,'sawtooth
 function horn(){blip(392,0.22,'square',0.07);blip(494,0.22,'square',0.06)}
 function hushSoon(){setLoops(0,0);setTimeout(()=>{if(state!=='play'&&AC){try{AC.suspend()}catch(e){}}},1500)}
 /* ---------- music: lo-fi beat made in code ---------- */
-let musicOn=false,mNext=0,mStep=0,mTimer=null,mGain=null,mArpF=null,mBassF=null,mOut=null,mCrackle=null;
-const BPM=78,S16=60/BPM/4,CHORDS=[[53,57,60,64],[52,55,59,62],[50,53,57,60],[48,52,55,59]],ROOTS=[41,40,38,36];
+let musicOn=false,mNext=0,mStep=0,mTimer=null,mGain=null,mArpF=null,mBassF=null,mOut=null,mCrackle=null,mDl=null,mFb=null,mCg=null,mRain=null;
+let S16=60/78/4;
+const ZCH=[[53,57,60,64,67],[52,55,59,62,66],[50,53,57,60,64],[55,59,62,65,69]],ZRT=[41,40,38,43],ZMEL=[72,74,76,79,81,84];
+const CHORDS=[[53,57,60,64],[52,55,59,62],[50,53,57,60],[48,52,55,59]],ROOTS=[41,40,38,36];
 const mf=n=>440*Math.pow(2,(n-69)/12);
 function musicSetup(){if(!AC||mGain)return;
   mOut=AC.createBiquadFilter();mOut.type='lowpass';mOut.frequency.value=2600;mOut.connect(master);
   mGain=AC.createGain();mGain.gain.value=0;mGain.connect(mOut);
-  const dl=AC.createDelay(1);dl.delayTime.value=S16*3;const fb=AC.createGain();fb.gain.value=0.3;const dg=AC.createGain();dg.gain.value=0.35;dl.connect(fb);fb.connect(dl);dl.connect(dg);dg.connect(mGain);
+  const dl=AC.createDelay(2);mDl=dl;dl.delayTime.value=S16*3;const fb=AC.createGain();mFb=fb;fb.gain.value=0.3;const dg=AC.createGain();dg.gain.value=0.35;dl.connect(fb);fb.connect(dl);dl.connect(dg);dg.connect(mGain);
   mArpF=AC.createBiquadFilter();mArpF.type='lowpass';mArpF.frequency.value=1500;mArpF.connect(mGain);mArpF.connect(dl);
   mBassF=AC.createBiquadFilter();mBassF.type='lowpass';mBassF.frequency.value=380;mBassF.connect(mGain);
   const n=AC.sampleRate*2,b=AC.createBuffer(1,n,AC.sampleRate),d=b.getChannelData(0);
   for(let i=0;i<n;i++)d[i]=(Math.random()<0.0015?(Math.random()*2-1):0)+(Math.random()*2-1)*0.04;
-  mCrackle=AC.createBufferSource();mCrackle.buffer=b;mCrackle.loop=true;const cf=AC.createBiquadFilter();cf.type='highpass';cf.frequency.value=1200;const cg=AC.createGain();cg.gain.value=0.12;
-  mCrackle.connect(cf);cf.connect(cg);cg.connect(mGain);mCrackle.start()}
+  mCrackle=AC.createBufferSource();mCrackle.buffer=b;mCrackle.loop=true;const cf=AC.createBiquadFilter();cf.type='highpass';cf.frequency.value=1200;const cg=AC.createGain();mCg=cg;cg.gain.value=0.12;
+  mCrackle.connect(cf);cf.connect(cg);cg.connect(mGain);mCrackle.start();
+  {const rs=AC.createBufferSource();rs.buffer=nBuf;rs.loop=true;const rf=AC.createBiquadFilter();rf.type='lowpass';rf.frequency.value=900;mRain=AC.createGain();mRain.gain.value=0;rs.connect(rf);rf.connect(mRain);mRain.connect(mGain);rs.start()}}
 function mNote(type,freq,t,dur,vol,dest,att=0.012){const o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.setValueAtTime(freq,t);
   g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+att);g.gain.exponentialRampToValueAtTime(0.0001,t+dur);o.connect(g);g.connect(dest);o.start(t);o.stop(t+dur+0.05);return o}
 function mDrum(k,t){
@@ -356,7 +359,19 @@ function mDrum(k,t){
   if(k==='s'){f.type='bandpass';f.frequency.value=1300;f.Q.value=0.7;g.gain.setValueAtTime(0.28,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.22);mNote('sine',190,t,0.12,0.12,mGain,0.004)}
   else{f.type='highpass';f.frequency.value=6500;g.gain.setValueAtTime(k==='H'?0.06:0.035,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.05)}
   s.connect(f);f.connect(g);g.connect(mGain);s.start(t,Math.random()*0.5);s.stop(t+0.3)}
+function zenStep(t,i){
+  const st=i%16,bar=Math.floor(i/16)%4,ch=ZCH[bar],rt=ZRT[bar];
+  if(st%2===1)t+=S16*0.22;
+  if(st===0||st===10){const o=AC.createOscillator(),g=AC.createGain();o.frequency.setValueAtTime(80,t);o.frequency.exponentialRampToValueAtTime(40,t+0.2);g.gain.setValueAtTime(0.38,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.4);o.connect(g);g.connect(mGain);o.start(t);o.stop(t+0.42)}
+  if(st===8){const b=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain();b.buffer=nBuf;f.type='bandpass';f.frequency.value=900;f.Q.value=0.5;g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.09,t+0.03);g.gain.exponentialRampToValueAtTime(0.001,t+0.4);b.connect(f);f.connect(g);g.connect(mGain);b.start(t,Math.random()*0.5);b.stop(t+0.45)}
+  if(st%4===2&&Math.random()<0.6){const b=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain();b.buffer=nBuf;f.type='highpass';f.frequency.value=7000;g.gain.setValueAtTime(0.018,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.06);b.connect(f);f.connect(g);g.connect(mGain);b.start(t,Math.random()*0.5);b.stop(t+0.1)}
+  if(st===0)ch.forEach((n,j)=>{for(const [ty,v,dt] of [['sine',0.045,0],['triangle',0.018,7]]){const o=mNote(ty,mf(n),t+j*0.035,S16*15,v,mArpF,0.35);o.detune.setValueAtTime(dt+(Math.random()-0.5)*10,t)}});
+  if(st===0)mNote('sine',mf(rt-12),t,S16*12,0.3,mBassF,0.08);
+  if(st===12)mNote('sine',mf(rt-5),t,S16*4,0.16,mBassF,0.08);
+  if((st===4||st===11)&&Math.random()<0.4)mNote('sine',mf(ZMEL[Math.floor(Math.random()*ZMEL.length)]),t,S16*6,0.035,mArpF,0.08);
+}
 function musicStep(t,i){
+  if(ZEN)return zenStep(t,i);
   const st=i%16,bar=Math.floor(i/16)%4,ch=CHORDS[bar],rt=ROOTS[bar];
   if(st%2===1)t+=S16*0.28;
   if(st===0||st===7||st===10)mDrum('k',t);
@@ -371,6 +386,7 @@ function musicStep(t,i){
 }
 function musicTick(){if(!AC||!musicOn||!mGain)return;if(mNext<AC.currentTime)mNext=AC.currentTime+0.02;while(mNext<AC.currentTime+0.15){musicStep(mNext,mStep);mNext+=S16;mStep++}}
 function startMusic(){if(!AC)return;musicSetup();if(!mGain)return;musicOn=true;mStep=0;mNext=AC.currentTime+0.08;
+  S16=60/(ZEN?62:78)/4;const ct=AC.currentTime;mDl.delayTime.setValueAtTime(S16*(ZEN?6:3),ct);mFb.gain.setValueAtTime(ZEN?0.45:0.3,ct);mOut.frequency.setValueAtTime(ZEN?1400:2600,ct);mArpF.frequency.setValueAtTime(ZEN?1100:1500,ct);mCg.gain.setValueAtTime(ZEN?0.18:0.12,ct);mRain.gain.setValueAtTime(ZEN?0.035:0,ct);
   mGain.gain.cancelScheduledValues(AC.currentTime);mGain.gain.setTargetAtTime(0.5,AC.currentTime,0.4);if(!mTimer)mTimer=setInterval(musicTick,25)}
 function stopMusic(){musicOn=false;if(AC&&mGain){mGain.gain.cancelScheduledValues(AC.currentTime);mGain.gain.setTargetAtTime(0,AC.currentTime,0.25)}}
 function setLoops(eng,sir,sf){
