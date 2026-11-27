@@ -319,6 +319,33 @@ function screech(dur=0.45,vol=0.12){if(!AC||muted)return;const now=AC.currentTim
 function whoosh(){noiseSnd(0.9,0.35,'bandpass',300,3500,2);blip(90,0.9,'sawtooth',0.2,3.5)}
 function horn(){blip(392,0.22,'square',0.07);blip(494,0.22,'square',0.06)}
 function hushSoon(){setLoops(0,0);setTimeout(()=>{if(state!=='play'&&AC){try{AC.suspend()}catch(e){}}},1500)}
+/* ---------- music: synthwave loop made in code ---------- */
+let musicOn=false,mNext=0,mStep=0,mTimer=null,mGain=null,mArpF=null,mBassF=null;
+const BPM=124,S16=60/BPM/4,CHORDS=[[57,60,64],[53,57,60],[48,52,55],[55,59,62]];
+const mf=n=>440*Math.pow(2,(n-69)/12);
+function musicSetup(){if(!AC||mGain)return;mGain=AC.createGain();mGain.gain.value=0;mGain.connect(master);
+  const dl=AC.createDelay(1);dl.delayTime.value=S16*3;const fb=AC.createGain();fb.gain.value=0.35;const dg=AC.createGain();dg.gain.value=0.3;dl.connect(fb);fb.connect(dl);dl.connect(dg);dg.connect(mGain);
+  mArpF=AC.createBiquadFilter();mArpF.type='lowpass';mArpF.frequency.value=1800;mArpF.connect(mGain);mArpF.connect(dl);
+  mBassF=AC.createBiquadFilter();mBassF.type='lowpass';mBassF.frequency.value=650;mBassF.Q.value=3;mBassF.connect(mGain)}
+function mNote(type,freq,t,dur,vol,dest){const o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.setValueAtTime(freq,t);
+  g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+0.012);g.gain.exponentialRampToValueAtTime(0.0001,t+dur);o.connect(g);g.connect(dest);o.start(t);o.stop(t+dur+0.05)}
+function mDrum(k,t){
+  if(k==='k'){const o=AC.createOscillator(),g=AC.createGain();o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(40,t+0.14);g.gain.setValueAtTime(0.9,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.3);o.connect(g);g.connect(mGain);o.start(t);o.stop(t+0.32);return}
+  const s=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain();s.buffer=nBuf;
+  if(k==='s'){f.type='bandpass';f.frequency.value=1800;f.Q.value=0.8;g.gain.setValueAtTime(0.5,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.18)}
+  else{f.type='highpass';f.frequency.value=7000;g.gain.setValueAtTime(k==='H'?0.16:0.08,t);g.gain.exponentialRampToValueAtTime(0.001,t+(k==='H'?0.12:0.04))}
+  s.connect(f);f.connect(g);g.connect(mGain);s.start(t,Math.random()*0.5);s.stop(t+0.25)}
+function musicStep(t,i){
+  const st=i%16,ch=CHORDS[Math.floor(i/16)%4],hot=G&&(G.stars>=3||G.fast);
+  if(st%4===0)mDrum('k',t);if(hot&&st===14)mDrum('k',t);if(st===4||st===12)mDrum('s',t);mDrum(st%4===2?'H':'h',t);
+  mNote('sawtooth',mf(ch[0]-24+(st%2?12:0)),t,S16*0.9,0.3,mBassF);
+  const arp=[0,1,2,1,0,2,1,2];mNote('square',mf(ch[arp[st%8]]+12+(st>=8?12:0)),t,S16*0.8,0.06,mArpF);
+  if(st===0)for(const n of ch)mNote('sawtooth',mf(n),t,S16*15,0.025,mGain);
+}
+function musicTick(){if(!AC||!musicOn||!mGain)return;if(mNext<AC.currentTime)mNext=AC.currentTime+0.02;while(mNext<AC.currentTime+0.12){musicStep(mNext,mStep);mNext+=S16;mStep++}}
+function startMusic(){if(!AC)return;musicSetup();if(!mGain)return;musicOn=true;mStep=0;mNext=AC.currentTime+0.08;
+  mGain.gain.cancelScheduledValues(AC.currentTime);mGain.gain.setTargetAtTime(0.34,AC.currentTime,0.3);if(!mTimer)mTimer=setInterval(musicTick,25)}
+function stopMusic(){musicOn=false;if(AC&&mGain){mGain.gain.cancelScheduledValues(AC.currentTime);mGain.gain.setTargetAtTime(0,AC.currentTime,0.2)}}
 function setLoops(eng,sir,sf){
   if(!AC)return;const t=AC.currentTime;
   engG.gain.setTargetAtTime(muted?0:eng,t,0.08);sirG.gain.setTargetAtTime(muted?0:sir,t,0.1);
@@ -328,7 +355,7 @@ function setLoops(eng,sir,sf){
 
 /* ---------- game ---------- */
 function newGame(){
-  G={t:0,score:0,cash:0,speed:400,hp:3,maxHp:3,st:stats(),car:curCar(),nitro:40,boost:false,boostT:0,spin:0,ready:false,tankMsg:-9,traps:0,slow:0,stars:1,
+  G={t:0,score:0,cash:0,speed:520,hp:3,maxHp:3,st:stats(),car:curCar(),nitro:40,boost:false,boostT:0,spin:0,ready:false,tankMsg:-9,traps:0,slow:0,stars:1,
      traffic:[],cops:[],items:[],obst:[],parts:[],texts:[],
      spawnT:0.6,copT:1.6,itemT:1.5,obstT:5,padT:2.5,turbo:0,pads:0,shake:0,inv:0,heli:null,scroll:0,
      wrecked:0,nm:0,combo:0,lastNM:-9,escaped:0};
@@ -427,7 +454,7 @@ function update(dt){
   if(g.nitro<100)g.ready=false;
   g.spin=Math.max(0,g.spin-dt);if(g.spin>0)player.tx=clamp(player.tx+Math.sin(g.t*17)*300*dt,minX,maxX);
   g.slow=Math.max(0,g.slow-dt);g.turbo=Math.max(0,g.turbo-dt);g.fast=g.boost||g.turbo>0;g.inv=Math.max(0,g.inv-dt);g.shake=Math.max(0,g.shake-dt);
-  const base=Math.min(720,400+g.t*3)*g.st.spd;
+  const base=Math.min(900,520+g.t*3.5)*g.st.spd;
   let mult=g.boost?1.6:1;if(g.turbo>0)mult=g.boost?1.95:1.75;
   const target=base*mult*(g.slow>0?0.55:1);
   g.speed+=(target-g.speed)*Math.min(1,dt*2.5);
@@ -513,7 +540,8 @@ function update(dt){
 
   // audio
   let nd=1e9;for(const c of g.cops)nd=Math.min(nd,Math.hypot(c.x-player.x,c.y-player.y));
-  if(state==='play')setLoops(0.07,clamp(1-nd/(H*0.9),0,1)*0.09,700+500*(0.5+0.5*Math.sin(g.t*4.5)));
+  if(AC&&mArpF)mArpF.frequency.setTargetAtTime(g.fast?5200:1800,AC.currentTime,0.15);
+  if(state==='play')setLoops(0.05,clamp(1-nd/(H*0.9),0,1)*0.09,700+500*(0.5+0.5*Math.sin(g.t*4.5)));
 }
 function updateFx(dt){
   for(const p of G.parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=0.96;p.vy*=0.96;p.life-=dt;if(p.smoke)p.sz+=dt*10}
@@ -867,7 +895,7 @@ function renderGarage(){
 
 /* ---------- 3D view: small home-made WebGL renderer ---------- */
 const cv3=$('c3');let gl=null,V3=false,glP=null,U3=null,A3=null,dynBuf=null,K3=0.035,KZ=0.047,SPAWN_Y=0,VPm=null,FOV3=1.2,camTh=0,lastDt=0.016,DPR3=1;
-const AHEAD3=80,HW3=4.8,MS={},MM=new Float32Array(16);let AMBv=0.6,carCache3={},dynArr=new Float32Array(60000),lamps=[];
+const AHEAD3=80,HW3=4.8,MS={},MM=new Float32Array(16);let AMBv=0.6,fovK=70,carCache3={},dynArr=new Float32Array(60000),lamps=[];
 let wantView='3d';try{wantView=localStorage.getItem('gd_view')||'3d'}catch(e){}
 const hex3=h=>{const v=parseInt(h.slice(1),16);return[(v>>16&255)/255,(v>>8&255)/255,(v&255)/255]};
 const mix3=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
@@ -1009,7 +1037,7 @@ function buildRoad(){
     band(ra,rb,-hw,hw,0.012,(Math.floor(i/3)%2+2)%2?asph:asph2);
     for(const u of [-hw-0.75,hw+0.75]){const ax=ra[1]+u*ra[3],az=ra[2]+u*ra[4],bx=rb[1]+u*rb[3],bz=rb[2]+u*rb[4];put(ax,0.4,az,RAIL3);put(ax,0.64,az,RAIL3);put(bx,0.64,bz,RAIL3);put(ax,0.4,az,RAIL3);put(bx,0.64,bz,RAIL3);put(bx,0.4,bz,RAIL3)}
     band(ra,rb,-hw+0.12,-hw+0.27,0.022,LINE3);band(ra,rb,hw-0.27,hw-0.12,0.022,LINE3);
-    if(((i%8)+8)%8<4)for(let k=1;k<4;k++){const u=-hw+2.4*k;band(ra,rb,u-0.08,u+0.08,0.022,LINE3)}
+    if(((i%6)+6)%6<3)for(let k=1;k<4;k++){const u=-hw+2.4*k;band(ra,rb,u-0.08,u+0.08,0.022,LINE3)}
   }
   return o/10;
 }
@@ -1023,11 +1051,11 @@ function render3(){
   let sky=mix3(mix3(mix3(SKY3[key],hex3('#7d8a99'),WX.rain*0.8),hex3('#c9d3de'),WX.snow*0.6),hex3('#0a1028'),n*0.92);sky=mix3(sky,hex3('#05081a'),dark*0.6);
   gl.viewport(0,0,cv3.width,cv3.height);gl.clearColor(sky[0],sky[1],sky[2],1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   gl.disable(gl.BLEND);gl.depthMask(true);
-  const asp=W/H,portrait=asp<0.85;FOV3=(portrait?76:58)*Math.PI/180;
+  const asp=W/H,portrait=asp<0.85,tf=(portrait?72:54)+(g?clamp((g.speed-450)*0.024,0,15)+(g.fast?8:0):0);fovK+=(tf-fovK)*Math.min(1,lastDt*4);FOV3=fovK*Math.PI/180;
   const back=portrait?10:8.5,hgt=portrait?7.2:4.8,ahead=portrait?12:16;
   const pr=road3(0),pu=g?(player.x-(roadX+roadW/2))*K3*0.5:0;
   camTh+=(pr.th-camTh)*Math.min(1,lastDt*5);
-  const cs=Math.cos(camTh),sn=Math.sin(camTh),tx=pr.x+pu*Math.cos(pr.th),tz=pu*Math.sin(pr.th),sh=g&&g.shake>0?g.shake*0.7:0;
+  const cs=Math.cos(camTh),sn=Math.sin(camTh),tx=pr.x+pu*Math.cos(pr.th),tz=pu*Math.sin(pr.th),sh=g?(g.shake>0?g.shake*0.7:0)+(g.fast&&state==='play'?0.08:0):0;
   const eye=[tx-sn*back+(Math.random()-0.5)*sh,hgt+(Math.random()-0.5)*sh,tz+cs*back],look=[tx+sn*ahead,0.6,tz-cs*ahead];
   VPm=mMul(mPersp(FOV3,asp,0.3,1600),mLook(eye,look,[0,1,0]));
   gl.uniformMatrix4fv(U3.VP,false,VPm);gl.uniform3fv(U3.CAM,eye);
@@ -1052,7 +1080,7 @@ function render3(){
     for(const sd of [-1,1]){const q=sd>0?1:0,h1=hash(kk*2+q),h2=hash(kk*3+q),h3=hash(kk*5+q);
       if(pl==='city'){const bw=4+h1*5,bh=4+h2*12,[x,z]=PT(sd*(hw+1.0+bw/2));dr(MS.cube,x,0,z,yaw,bw,bh,T*KZ*0.92,BCOL[Math.floor(h3*BCOL.length)]);
         if((kk&1)===0){const [lx,lz]=PT(sd*(hw+0.45));dr(MS.lamp,lx,0,lz,yaw+(sd>0?Math.PI:0));const [hx,hz]=PT(sd*(hw-0.4));lamps.push([hx,3.85,hz])}continue}
-      const [tx2,tz2]=PT(sd*(hw+0.75));dr(MS.post,tx2,0,tz2,yaw);
+      const [tx2,tz2]=PT(sd*(hw+0.75));dr(MS.post,tx2,0,tz2,yaw);{const r2=road3(dw+T/2-Dp),u2=sd*(hw+0.75);dr(MS.post,r2.x+u2*Math.cos(r2.th),0,r2.z+u2*Math.sin(r2.th),-r2.th)}
       if((kk&1)===0){const [lx,lz]=PT(sd*(hw+1.3));dr(MS.lamp,lx,0,lz,yaw+(sd>0?Math.PI:0),1.3,1.3,1.3);const [hx,hz]=PT(sd*(hw+0.2));lamps.push([hx,5.05,hz])}
       if(h1<0.75){const [x,z]=PT(sd*(hw+2.6+h2*6));drawProp3(pl==='country'?'tree':pl==='snow'?'pine':'cactus',x,z,0.8+h3*0.7,kk*2+q)}
       if(h2<0.85){const [x,z]=PT(sd*(hw+12+h3*45));drawProp3(pl==='country'?'tree':pl==='snow'?'pine':'cactus',x,z,1+h1*1.3,kk*2+q+7)}
@@ -1108,6 +1136,11 @@ function render3(){
     for(const t of g.texts){let x=t.x,y=t.y;if(!(t.x===W/2||t.x===W-90)){const [a,b]=at3(t.x,t.y),q=proj(a,2.6,b);if(!q)continue;x=clamp(q[0],70,W-70);y=clamp(q[1],60,H-60)}
       ctx.globalAlpha=Math.min(1,t.life*2);ctx.font=`900 ${t.size}px "Russo One",Inter,sans-serif`;ctx.lineWidth=4;ctx.strokeStyle='rgba(0,0,0,.75)';ctx.strokeText(t.txt,x,y);ctx.fillStyle=t.col;ctx.fillText(t.txt,x,y)}
     ctx.globalAlpha=1}
+  if(g&&state==='play'){const sp=clamp((g.speed-450)/550,0,1)+(g.fast?0.7:0);
+    if(sp>0.05){const vx=W/2,vy=H*0.36,M=Math.max(W,H),cnt=Math.round(12+45*Math.min(1.5,sp));
+      ctx.strokeStyle=g.fast?`rgba(170,220,255,${0.18+0.22*Math.min(1,sp)})`:`rgba(255,255,255,${0.1+0.2*Math.min(1,sp)})`;ctx.lineWidth=1.6;ctx.beginPath();
+      for(let i=0;i<cnt;i++){const a=Math.random()*Math.PI*2,r0=(0.22+Math.random()*0.4)*M,len=30+140*Math.min(1.5,sp)*Math.random(),cx=Math.cos(a),cy=Math.sin(a);
+        ctx.moveTo(vx+cx*r0,vy+cy*r0);ctx.lineTo(vx+cx*(r0+len),vy+cy*(r0+len))}ctx.stroke()}}
   if(g&&state!=='title')drawHUD();
 }
 
@@ -1116,11 +1149,11 @@ function mouseX(cx){return V3?roadX+clamp(cx/W,0,1)*roadW:cx-offAt(player.y)}
 /* ---------- flow ---------- */
 function show(id){for(const o of ['title','paused','over','garage'])$(o).classList.toggle('hidden',o!==id)}
 function setPlayUI(on){for(const id of ['pauseB','soundB','nitro'])$(id).classList.toggle('hidden',!on)}
-function startGame(){initAudio();lastStage=-1;newGame();state='play';show(null);setPlayUI(true);nitroHeld=false}
-function pause(){if(state!=='play')return;state='paused';show('paused');hushSoon()}
-function resume(){if(state!=='paused')return;initAudio();state='play';show(null);lastT=performance.now()}
+function startGame(){initAudio();startMusic();lastStage=-1;newGame();state='play';show(null);setPlayUI(true);nitroHeld=false}
+function pause(){if(state!=='play')return;state='paused';stopMusic();show('paused');hushSoon()}
+function resume(){if(state!=='paused')return;initAudio();startMusic();state='play';show(null);lastT=performance.now()}
 function gameOver(){
-  state='over';overT=0;hushSoon();setPlayUI(false);nitroHeld=false;
+  state='over';overT=0;stopMusic();hushSoon();setPlayUI(false);nitroHeld=false;
   blip(400,0.6,'sawtooth',0.15,0.3);
   const sc=Math.floor(G.score),best=loadBest(),isBest=sc>best;if(isBest)saveBest(sc);
   $('finalS').textContent=sc.toLocaleString();$('nb').classList.toggle('hidden',!isBest);
@@ -1176,7 +1209,7 @@ function tryPlay(){const v=nameI.value.replace(/\s+/g,' ').trim().slice(0,14);
 $('playB').addEventListener('click',tryPlay);
 $('againB').addEventListener('click',startGame);
 $('resumeB').addEventListener('click',resume);
-const toMenu=()=>{state='title';hushSoon();G=null;setPlayUI(false);show('title');bestLabel();renderBoards()};
+const toMenu=()=>{state='title';stopMusic();hushSoon();G=null;setPlayUI(false);show('title');bestLabel();renderBoards()};
 $('quitB').addEventListener('click',toMenu);$('menuB').addEventListener('click',toMenu);
 $('pauseB').addEventListener('click',pause);
 let garFrom='title';
@@ -1188,7 +1221,7 @@ $('garBack').addEventListener('click',()=>{show(garFrom);bestLabel()});
 $('soundB').addEventListener('click',()=>{muted=!muted;$('soundB').style.opacity=muted?0.4:1;if(master)master.gain.value=muted?0:0.8});
 
 setView(wantView);bestLabel();renderBoards();initLeague();requestAnimationFrame(t=>{lastT=t;requestAnimationFrame(loop)});
-window.__gd={setView,get V3(){return V3},WX,SAVE,renderGarage,offAt,get AC(){return AC},get G(){return G},get state(){return state},startGame,player,keys,fireNitro,spawnObst};
+window.__gd={get musicOn(){return musicOn},get mStep(){return mStep},setView,get V3(){return V3},WX,SAVE,renderGarage,offAt,get AC(){return AC},get G(){return G},get state(){return state},startGame,player,keys,fireNitro,spawnObst};
 }
 </script>
 </body>
