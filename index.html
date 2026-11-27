@@ -128,6 +128,7 @@ h2{font-family:"Russo One",sans-serif;font-weight:400;font-size:40px;margin:0;co
     <li><span style="background:#ff3045">!</span>Lure cops into traffic and their own traps</li>
     <li><span style="background:#ffb02e">▲</span>Dodge spikes, oil, nets, barriers and stingers</li>
     <li><span style="background:#1fae5b">$</span>Grab cash, skim cars for near misses</li>
+    <li><span style="background:#8b5cf6">◐</span>Drive through the city at night, desert, rain and snow</li>
   </ul>
   <div class="best">Computer: mouse or ← → to steer · Space or double-click for nitro · P to pause</div>
   </details>
@@ -205,6 +206,70 @@ const roadPos=()=>G?G.scroll:performance.now()*0.25;
 function offAt(y){return curveK()*curveD(roadPos()+(player.y-y))}
 function slopeAt(y){return curveK()*curveDer(roadPos()+(player.y-y))}
 function placed(x,y,fn){ctx.save();ctx.translate(x+offAt(y),y);ctx.rotate(Math.atan(slopeAt(y)));ctx.translate(-x,-y);fn();ctx.restore()}
+
+/* ---------- places & weather ---------- */
+const ZONE_LEN=14000;
+const PLACES={
+  country:{name:'COUNTRYSIDE',ground:['#2c6a3b','#285f35'],prop:'tree'},
+  city:{name:'DOWNTOWN',ground:['#4a4e57','#454952'],prop:'building'},
+  desert:{name:'DESERT HIGHWAY',ground:['#d9b46c','#d1ab62'],prop:'cactus'},
+  snow:{name:'MOUNTAIN PASS',ground:['#e9eff6','#dfe7f0'],prop:'pine'}};
+const STAGES=[{p:'country',w:''},{p:'city',w:'night'},{p:'desert',w:''},{p:'country',w:'rain'},{p:'snow',w:'snow'},{p:'city',w:'night rain'}];
+const stageIdx=d=>Math.max(0,Math.floor(d/ZONE_LEN));
+const stageAt=d=>STAGES[stageIdx(d)%STAGES.length];
+const placeAt=d=>PLACES[stageAt(d).p];
+const WX={night:0,rain:0,snow:0};
+let drops=[],lastStage=-1;
+function updateWeather(dt){
+  const d=roadPos(),st=stageAt(d),si=stageIdx(d);
+  for(const k of ['night','rain','snow']){const tg=st.w.includes(k)?1:0;WX[k]+=(tg-WX[k])*Math.min(1,dt*0.8)}
+  if(G&&state==='play'&&si!==lastStage){
+    if(lastStage>=0&&si>lastStage){const label=PLACES[st.p].name+(st.w?' - '+st.w.toUpperCase().replace(' ',' + '):'');
+      floatText(W/2,H*0.3,label,'#ffffff',24);floatText(W/2,H*0.3+30,'NEW AREA +250','#ffd34d',18);G.score+=250;blip(523,0.15,'triangle',0.12);blip(784,0.2,'triangle',0.12,0,0.12)}
+    lastStage=si}
+  const want=Math.round(90*WX.rain+70*WX.snow);
+  while(drops.length<want)drops.push({x:Math.random()*W,y:Math.random()*H,s:Math.random()});
+  if(drops.length>want)drops.length=want;
+  const isRain=WX.rain>=WX.snow;
+  for(const p of drops){if(isRain){p.y+=(700+400*p.s)*dt;p.x+=80*dt}else{p.y+=(60+60*p.s)*dt;p.x+=Math.sin(p.y*0.02+p.s*6)*30*dt}
+    if(p.y>H){p.y=-10;p.x=Math.random()*W}if(p.x>W)p.x-=W;if(p.x<0)p.x+=W}
+}
+function drawProp(t,x,y,r,k){
+  ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.arc(x+4,y+5,r,0,7);ctx.fill();
+  if(t==='cactus'){
+    if(hash(k*17)<0.4){ctx.fillStyle='#a8875a';ctx.beginPath();ctx.ellipse(x,y,r*0.9,r*0.7,0.4,0,7);ctx.fill();ctx.fillStyle='#c4a272';ctx.beginPath();ctx.ellipse(x-r*0.2,y-r*0.2,r*0.5,r*0.35,0.4,0,7);ctx.fill();return}
+    ctx.lineWidth=r*0.35;ctx.lineCap='round';ctx.strokeStyle='#3f8a4a';ctx.beginPath();ctx.moveTo(x-r*0.9,y-r*0.3);ctx.lineTo(x+r*0.9,y+r*0.3);ctx.stroke();
+    ctx.fillStyle='#3f8a4a';ctx.beginPath();ctx.arc(x,y,r*0.55,0,7);ctx.fill();ctx.fillStyle='#5fb36a';ctx.beginPath();ctx.arc(x-r*0.15,y-r*0.15,r*0.25,0,7);ctx.fill();return}
+  if(t==='pine'){for(const [f,col] of [[1,'#1d4a35'],[0.7,'#26603f'],[0.4,'#f4f8fb']]){ctx.fillStyle=col;ctx.beginPath();
+      for(let i=0;i<10;i++){const a=i/10*Math.PI*2,q=(i%2?0.55:1)*r*f;if(i)ctx.lineTo(x+Math.cos(a)*q,y+Math.sin(a)*q);else ctx.moveTo(x+Math.cos(a)*q,y+Math.sin(a)*q)}ctx.closePath();ctx.fill()}return}
+  ctx.fillStyle='#1f4d2a';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();ctx.fillStyle='#2f7a40';ctx.beginPath();ctx.arc(x-r*0.25,y-r*0.25,r*0.6,0,7);ctx.fill();
+}
+function drawBuilding(ex,y,s,k){
+  const bw=46+hash(k*7+s)*50,bh=70+hash(k*11+s)*30,x=s?ex:ex-bw,top=y-bh/2;
+  if(x>W||x+bw<0)return;
+  const cols=['#6b7280','#7c6f64','#5b6b7d','#8a7d6b','#4b5563'];
+  ctx.fillStyle='rgba(0,0,0,.3)';ctx.fillRect(x+5,top+6,bw,bh);
+  ctx.fillStyle=cols[Math.floor(hash(k*13+s)*cols.length)];ctx.fillRect(x,top,bw,bh);
+  ctx.fillStyle='rgba(255,255,255,.14)';ctx.fillRect(x,top,bw,4);
+  ctx.fillStyle='rgba(0,0,0,.2)';ctx.fillRect(x+bw*0.15,top+bh*0.2,bw*0.3,bh*0.22);ctx.fillRect(x+bw*0.55,top+bh*0.6,bw*0.25,bh*0.18);
+}
+function drawNightAndWeather(){
+  if(WX.night>0.05){
+    ctx.globalCompositeOperation='lighter';
+    const L=220,sc=roadPos();
+    for(let k=Math.floor((-sc-L)/L);k<=Math.floor((H-sc)/L)+1;k++){const y=k*L+sc,o=offAt(y);for(const ex of [roadX-6,roadX+roadW+6])glow(ex+o,y,70,`rgba(255,200,120,${0.3*WX.night})`)}
+    if(G){
+      placed(player.x,player.y,()=>glow(player.x,player.y-carH*1.4,carH*1.5,`rgba(255,240,200,${0.38*WX.night})`));
+      for(const c of G.traffic)placed(c.x,c.y,()=>{glow(c.x,c.y-c.h*1.1,c.h*0.9,`rgba(255,240,200,${0.22*WX.night})`);glow(c.x,c.y+c.h/2,carW*0.9,`rgba(255,40,40,${0.4*WX.night})`)});
+      for(const c of G.cops){const on=Math.sin(c.siren*16)>0;placed(c.x,c.y,()=>glow(c.x,c.y,carW*2.2,on?`rgba(255,40,60,${0.5*WX.night})`:`rgba(40,100,255,${0.5*WX.night})`))}
+    }
+    ctx.globalCompositeOperation='source-over';
+  }
+  if(drops.length){
+    if(WX.rain>=WX.snow){ctx.strokeStyle=`rgba(180,200,235,${0.55*WX.rain})`;ctx.lineWidth=1.5;ctx.beginPath();for(const p of drops){ctx.moveTo(p.x,p.y);ctx.lineTo(p.x-5,p.y-18)}ctx.stroke()}
+    else{ctx.fillStyle=`rgba(255,255,255,${0.9*WX.snow})`;for(const p of drops){ctx.beginPath();ctx.arc(p.x,p.y,1.5+p.s*2,0,7);ctx.fill()}}
+  }
+}
 
 /* ---------- audio ---------- */
 let AC=null,master,engO,engO2,engF,engG,sirO,sirG,nBuf,unlockEl=null,lastScreech=0;
@@ -348,9 +413,9 @@ function update(dt){
   const minX=roadX+carW*0.6,maxX=roadX+roadW-carW*0.6;
   if(keys.left)player.tx-=600*dt*g.st.hand;if(keys.right)player.tx+=600*dt*g.st.hand;
   player.tx=clamp(player.tx,minX,maxX);
-  const ox=player.x;player.x+=(player.tx-player.x)*Math.min(1,dt*14*g.st.hand);
+  const ox=player.x;player.x+=(player.tx-player.x)*Math.min(1,dt*14*g.st.hand*(1-0.35*WX.rain-0.25*WX.snow));
   const tt=clamp((player.x-ox)/Math.max(dt,0.001)*0.0011,-0.38,0.38);player.tilt+=(tt-player.tilt)*Math.min(1,dt*12);if(Math.abs(player.tilt)>0.3)screech(0.25,0.05);
-  player.tx=clamp(player.tx-slopeAt(player.y)*g.speed*0.12*dt/g.st.hand,minX,maxX);
+  player.tx=clamp(player.tx-slopeAt(player.y)*g.speed*0.12*(1+WX.rain+0.6*WX.snow)*dt/g.st.hand,minX,maxX);
 
   g.boost=g.boostT>0;
   if(g.boost){g.boostT-=dt;g.nitro=Math.max(0,100*g.boostT/g.st.nb)}else g.nitro=Math.min(100,g.nitro+g.st.refill*dt);
@@ -496,9 +561,8 @@ function drawCar(x,y,w,h,col,o={}){
 function drawWorld(){
   const g=G,sc=g?g.scroll:performance.now()*0.25;
   const dark=g?Math.min(0.5,(g.stars-1)*0.09):0.15;
-  ctx.fillStyle='#2c6a3b';ctx.fillRect(0,0,W,H);
-  ctx.fillStyle='#285f35';const band=90,off=sc%(band*2);
-  for(let y=-band*2+off;y<H;y+=band*2)ctx.fillRect(0,y,W,band);
+  const band=90,off=sc%(band*2);
+  for(let y=-band*2+off,i=0;y<H;y+=band,i++){ctx.fillStyle=placeAt(sc+(player.y-y-band/2)).ground[i&1];ctx.fillRect(0,y,W,band+1)}
   // the road follows the curve
   const STEP=8,pts=[];for(let y=-STEP;y<=H+STEP;y+=STEP)pts.push([y,offAt(y)]);
   const side=Math.max(0,roadX-14),T=110,k0=Math.floor((-sc-T)/T),k1=Math.floor((H-sc)/T)+1;
@@ -507,9 +571,10 @@ function drawWorld(){
     for(const s of [0,1]){
       const r=8+hash(k*3+s)*10,gap=16+r+hash(k*2+s)*Math.max(10,side*0.8);
       const x=s?roadX+roadW+ox+gap:roadX+ox-gap;
+      const pt=placeAt(sc+(player.y-y)).prop;
+      if(pt==='building'){drawBuilding(s?roadX+roadW+ox+12:roadX+ox-12,y,s,k);continue}
       if(x<-r||x>W+r||hash(k*5+s)>=0.7)continue;
-      ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.arc(x+4,y+5,r,0,7);ctx.fill();
-      ctx.fillStyle='#1f4d2a';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();ctx.fillStyle='#2f7a40';ctx.beginPath();ctx.arc(x-r*0.25,y-r*0.25,r*0.6,0,7);ctx.fill();
+      drawProp(pt,x,y,r,k*2+s);
     }
   }
   const path=dx=>{ctx.beginPath();pts.forEach(([y,o],i)=>{const x=roadX+o+dx;if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y)})};
@@ -517,6 +582,8 @@ function drawWorld(){
   for(const dx of [-4,roadW+4]){path(dx);ctx.setLineDash([]);ctx.strokeStyle='#eee';ctx.stroke();ctx.setLineDash([30,30]);ctx.lineDashOffset=-sc;ctx.strokeStyle='#d92a35';ctx.stroke()}
   ctx.setLineDash([]);ctx.beginPath();pts.forEach(([y,o],i)=>{if(i)ctx.lineTo(roadX+o,y);else ctx.moveTo(roadX+o,y)});
   for(let i=pts.length-1;i>=0;i--)ctx.lineTo(roadX+roadW+pts[i][1],pts[i][0]);ctx.closePath();ctx.fillStyle='#2a2e35';ctx.fill();
+  if(WX.rain>0.02){ctx.fillStyle=`rgba(120,160,220,${0.12*WX.rain})`;ctx.fill()}
+  if(WX.snow>0.02){ctx.fillStyle=`rgba(255,255,255,${0.07*WX.snow})`;ctx.fill()}
   ctx.lineWidth=3;ctx.strokeStyle='#e9e9e9';path(6.5);ctx.stroke();path(roadW-6.5);ctx.stroke();
   ctx.lineWidth=4;ctx.strokeStyle='rgba(255,255,255,.75)';ctx.setLineDash([34,38]);ctx.lineDashOffset=-sc;
   for(let i=1;i<LANES;i++){path(laneW*i);ctx.stroke()}
@@ -584,7 +651,9 @@ function render(){
     ctx.globalAlpha=1;
   }
   // night falls as wanted level rises
-  if(dark>0){ctx.fillStyle=`rgba(5,8,25,${dark})`;ctx.fillRect(-30,-30,W+60,H+60)}
+  const dk=Math.max(dark,0.62*WX.night);
+  if(dk>0){ctx.fillStyle=`rgba(5,8,25,${dk})`;ctx.fillRect(-30,-30,W+60,H+60)}
+  drawNightAndWeather();
   if(G&&G.heli){const h=G.heli;
     ctx.globalCompositeOperation='lighter';glow(h.x+offAt(h.y),h.y,120,'rgba(255,250,210,.35)');ctx.globalCompositeOperation='source-over';
     const hx=clamp(h.x+(h.x>W/2?-70:70),50,W-50),hy=Math.max(safeTop+110,h.y-150);ctx.save();ctx.translate(hx,hy);
@@ -795,7 +864,7 @@ function renderGarage(){
 /* ---------- flow ---------- */
 function show(id){for(const o of ['title','paused','over','garage'])$(o).classList.toggle('hidden',o!==id)}
 function setPlayUI(on){for(const id of ['pauseB','soundB','nitro'])$(id).classList.toggle('hidden',!on)}
-function startGame(){initAudio();newGame();state='play';show(null);setPlayUI(true);nitroHeld=false}
+function startGame(){initAudio();lastStage=-1;newGame();state='play';show(null);setPlayUI(true);nitroHeld=false}
 function pause(){if(state!=='play')return;state='paused';show('paused');hushSoon()}
 function resume(){if(state!=='paused')return;initAudio();state='play';show(null);lastT=performance.now()}
 function gameOver(){
@@ -819,7 +888,7 @@ function loop(now){
   const dt=Math.min(0.05,(now-lastT)/1000||0);lastT=now;
   if(state==='play'){update(dt);updateFx(dt)}
   else if(state==='over'&&G){updateFx(dt);G.shake=Math.max(0,G.shake-dt)}
-  render();requestAnimationFrame(loop);
+  updateWeather(dt);render();requestAnimationFrame(loop);
 }
 
 /* ---------- input ---------- */
@@ -866,7 +935,7 @@ $('garBack').addEventListener('click',()=>{show(garFrom);bestLabel()});
 $('soundB').addEventListener('click',()=>{muted=!muted;$('soundB').style.opacity=muted?0.4:1;if(master)master.gain.value=muted?0:0.8});
 
 resize();bestLabel();renderBoards();initLeague();requestAnimationFrame(t=>{lastT=t;requestAnimationFrame(loop)});
-window.__gd={SAVE,renderGarage,offAt,get AC(){return AC},get G(){return G},get state(){return state},startGame,player,keys,fireNitro,spawnObst};
+window.__gd={WX,SAVE,renderGarage,offAt,get AC(){return AC},get G(){return G},get state(){return state},startGame,player,keys,fireNitro,spawnObst};
 }
 </script>
 </body>
