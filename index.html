@@ -190,7 +190,7 @@ const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 const laneX=i=>roadX+laneW*(i+0.5);
 const hash=k=>{const s=Math.sin(k*127.1+311.7)*43758.5453;return s-Math.floor(s)};
 
-const bestKey=()=>ZEN?'gd_zbest':'gd_best';
+const bestKey=()=>'gd_best';
 function loadBest(){try{return +localStorage.getItem(bestKey())||0}catch(e){return 0}}
 function saveBest(v){try{localStorage.setItem(bestKey(),v)}catch(e){}}
 
@@ -337,7 +337,7 @@ function hushSoon(){setLoops(0,0);setTimeout(()=>{if(state!=='play'&&AC){try{AC.
 /* ---------- music: lo-fi beat made in code ---------- */
 let musicOn=false,mNext=0,mStep=0,mTimer=null,mGain=null,mArpF=null,mBassF=null,mOut=null,mCrackle=null,mDl=null,mFb=null,mCg=null,mRain=null;
 let S16=60/78/4;
-const ZCH=[[53,57,60,64,67],[52,55,59,62,66],[50,53,57,60,64],[55,59,62,65,69]],ZRT=[41,40,38,43],ZMEL=[72,74,76,79,81,84];
+const ZCH=[[57,60,64],[53,57,60],[55,60,64],[55,59,62]],ZRT=[45,41,48,43],ZMEL=[69,72,76];
 const CHORDS=[[53,57,60,64],[52,55,59,62],[50,53,57,60],[48,52,55,59]],ROOTS=[41,40,38,36];
 const mf=n=>440*Math.pow(2,(n-69)/12);
 function musicSetup(){if(!AC||mGain)return;
@@ -361,14 +361,15 @@ function mDrum(k,t){
   s.connect(f);f.connect(g);g.connect(mGain);s.start(t,Math.random()*0.5);s.stop(t+0.3)}
 function zenStep(t,i){
   const st=i%16,bar=Math.floor(i/16)%4,ch=ZCH[bar],rt=ZRT[bar];
-  if(st%2===1)t+=S16*0.22;
-  if(st===0||st===10){const o=AC.createOscillator(),g=AC.createGain();o.frequency.setValueAtTime(80,t);o.frequency.exponentialRampToValueAtTime(40,t+0.2);g.gain.setValueAtTime(0.38,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.4);o.connect(g);g.connect(mGain);o.start(t);o.stop(t+0.42)}
-  if(st===8){const b=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain();b.buffer=nBuf;f.type='bandpass';f.frequency.value=900;f.Q.value=0.5;g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.09,t+0.03);g.gain.exponentialRampToValueAtTime(0.001,t+0.4);b.connect(f);f.connect(g);g.connect(mGain);b.start(t,Math.random()*0.5);b.stop(t+0.45)}
-  if(st%4===2&&Math.random()<0.6){const b=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain();b.buffer=nBuf;f.type='highpass';f.frequency.value=7000;g.gain.setValueAtTime(0.018,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.06);b.connect(f);f.connect(g);g.connect(mGain);b.start(t,Math.random()*0.5);b.stop(t+0.1)}
-  if(st===0)ch.forEach((n,j)=>{for(const [ty,v,dt] of [['sine',0.045,0],['triangle',0.018,7]]){const o=mNote(ty,mf(n),t+j*0.035,S16*15,v,mArpF,0.35);o.detune.setValueAtTime(dt+(Math.random()-0.5)*10,t)}});
-  if(st===0)mNote('sine',mf(rt-12),t,S16*12,0.3,mBassF,0.08);
-  if(st===12)mNote('sine',mf(rt-5),t,S16*4,0.16,mBassF,0.08);
-  if((st===4||st===11)&&Math.random()<0.4)mNote('sine',mf(ZMEL[Math.floor(Math.random()*ZMEL.length)]),t,S16*6,0.035,mArpF,0.08);
+  if(st%2===1)t+=S16*0.3;
+  const nz=(t0,ty,fq,q,v,d)=>{const b=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain();b.buffer=nBuf;f.type=ty;f.frequency.value=fq;f.Q.value=q;g.gain.setValueAtTime(v,t0);g.gain.exponentialRampToValueAtTime(0.001,t0+d);b.connect(f);f.connect(g);g.connect(mGain);b.start(t0,Math.random()*0.5);b.stop(t0+d+0.05)};
+  if(st===0||st===7||st===10){const o=AC.createOscillator(),g=AC.createGain();o.frequency.setValueAtTime(95,t);o.frequency.exponentialRampToValueAtTime(42,t+0.18);g.gain.setValueAtTime(st===7?0.4:0.6,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.38);o.connect(g);g.connect(mGain);o.start(t);o.stop(t+0.4)}
+  if(st===4||st===12){nz(t,'bandpass',1500,0.8,0.2,0.2);mNote('sine',185,t,0.1,0.08,mGain,0.004)}
+  if(st%2===0)nz(t,'highpass',7000,0.7,st%4===2?0.045:0.025,0.045);
+  if(st===0)ch.forEach((n,j)=>{const o=mNote('triangle',mf(n),t+j*0.01,S16*14,0.045,mArpF,0.03);o.detune.setValueAtTime((Math.random()-0.5)*12,t)});
+  if(st===0)mNote('sine',mf(rt-12),t,S16*7,0.34,mBassF,0.02);
+  if(st===10)mNote('sine',mf(rt-12),t,S16*4,0.26,mBassF,0.02);
+  if(bar%2===1&&(st===6||st===14))mNote('sine',mf(ZMEL[(st+bar)%3]),t,S16*3,0.04,mArpF,0.02);
 }
 function musicStep(t,i){
   if(ZEN)return zenStep(t,i);
@@ -386,7 +387,7 @@ function musicStep(t,i){
 }
 function musicTick(){if(!AC||!musicOn||!mGain)return;if(mNext<AC.currentTime)mNext=AC.currentTime+0.02;while(mNext<AC.currentTime+0.15){musicStep(mNext,mStep);mNext+=S16;mStep++}}
 function startMusic(){if(!AC)return;musicSetup();if(!mGain)return;musicOn=true;mStep=0;mNext=AC.currentTime+0.08;
-  S16=60/(ZEN?62:78)/4;const ct=AC.currentTime;mDl.delayTime.setValueAtTime(S16*(ZEN?6:3),ct);mFb.gain.setValueAtTime(ZEN?0.45:0.3,ct);mOut.frequency.setValueAtTime(ZEN?1400:2600,ct);mArpF.frequency.setValueAtTime(ZEN?1100:1500,ct);mCg.gain.setValueAtTime(ZEN?0.18:0.12,ct);mRain.gain.setValueAtTime(ZEN?0.035:0,ct);
+  S16=60/(ZEN?70:78)/4;const ct=AC.currentTime;mDl.delayTime.setValueAtTime(S16*3,ct);mFb.gain.setValueAtTime(ZEN?0.35:0.3,ct);mOut.frequency.setValueAtTime(ZEN?1400:2600,ct);mArpF.frequency.setValueAtTime(ZEN?1100:1500,ct);mCg.gain.setValueAtTime(ZEN?0.18:0.12,ct);mRain.gain.setValueAtTime(ZEN?0.02:0,ct);
   mGain.gain.cancelScheduledValues(AC.currentTime);mGain.gain.setTargetAtTime(0.5,AC.currentTime,0.4);if(!mTimer)mTimer=setInterval(musicTick,25)}
 function stopMusic(){musicOn=false;if(AC&&mGain){mGain.gain.cancelScheduledValues(AC.currentTime);mGain.gain.setTargetAtTime(0,AC.currentTime,0.25)}}
 function setLoops(eng,sir,sf){
@@ -402,7 +403,7 @@ function newGame(){
      traffic:[],cops:[],items:[],obst:[],parts:[],texts:[],
      spawnT:0.6,copT:1.6,itemT:1.5,obstT:5,padT:2.5,turbo:0,pads:0,shake:0,inv:0,heli:null,scroll:0,
      wrecked:0,nm:0,combo:0,lastNM:-9,escaped:0,oil:2,shieldT:0,empT:0,smokeT:0,air:0,airT:0,airDur:1,calmT:0,heatOff:0,skill:0,stunts:0,smashed:0,rbT:6,tunIdx:-1,debris:[],radioT:5,flash:0};
-  G.hp=G.maxHp=G.st.hp;
+  G.hp=G.maxHp=ZEN?5:G.st.hp;
   player.x=player.tx=W/2;player.tilt=0;player.vx=0;
 }
 function floatText(x,y,txt,col='#fff',size=20){G.texts.push({x,y,txt,col,size,life:1.1})}
@@ -534,7 +535,7 @@ function update(dt){
   g.scroll+=g.speed*dt;g.score+=g.speed*dt*0.04*(g.fast?2:1);
 
   // spawning
-  g.spawnT-=dt;if(g.spawnT<=0){spawnTraffic();g.spawnT=Math.max(0.34,1.05-g.t*0.008)*rand(0.75,1.25)}
+  g.spawnT-=dt;if(g.spawnT<=0){spawnTraffic();if(ZEN){if(Math.random()<0.55)spawnTraffic();g.spawnT=Math.max(0.2,0.42-g.t*0.003)*rand(0.75,1.2)}else g.spawnT=Math.max(0.34,1.05-g.t*0.008)*rand(0.75,1.25)}
   g.itemT-=dt;if(g.itemT<=0){spawnItem();g.itemT=rand(1.1,2.3)}
   g.padT-=dt;if(g.padT<=0){g.obst.unshift({type:'pad',x:laneX(Math.floor(Math.random()*LANES)),y:SPAWN_Y-carH,w:laneW*0.78,h:carH*0.95,anim:0});g.padT=rand(3,5.5)}
   if(ZEN){g.obstT=9;g.rbT=9;g.copT=9}
@@ -1292,7 +1293,7 @@ function gameOver(){
   state='over';overT=0;stopMusic();hushSoon();
   spawnDebris(player,[G.car.col,'#222222','#ffd34d'],16);burst(player.x,player.y,60,['#ff8a3d','#ffd34d','#ffffff','#666666'],380,7);G.shake=0.8;floatText(W/2,H*0.4,'WRECKED!','#ff3045',42);setPlayUI(false);nitroHeld=false;
   blip(400,0.6,'sawtooth',0.15,0.3);
-  const sc=Math.floor(G.score),best=loadBest(),isBest=sc>best;if(isBest)saveBest(sc);
+  const sc=Math.floor(G.score),best=loadBest(),isBest=!ZEN&&sc>best;if(isBest)saveBest(sc);
   $('finalS').textContent=sc.toLocaleString();$('nb').classList.toggle('hidden',!isBest);
   const m=Math.floor(G.t/60),s=Math.floor(G.t%60);
   const rows=[['Time',m+':'+String(s).padStart(2,'0')],['Cash','$'+G.cash.toLocaleString()],...(ZEN?[]:[['Cops wrecked',G.wrecked]]),['Near misses',G.nm],['Boosters',G.pads],['Traps hit',G.traps],['Stunt jumps',G.stunts],['Smashed',G.smashed]];
@@ -1301,11 +1302,11 @@ function gameOver(){
   const run={name:NAME,score:sc,cash:G.cash,stars:G.stars,time:Math.round(G.t),at:Date.now()};
   $('rankM').textContent='';
   SAVE.bank+=G.cash;persist();$('bankO').textContent='+'+money(G.cash)+' banked - Bank '+money(SAVE.bank);
-  if(ZEN)$('rankM').textContent='Zen run - not ranked in the league';
+  if(ZEN)$('rankM').textContent='Zen mode - score not recorded';
   else recordRun(run).then(res=>{$('rankM').textContent=rankText(run,res)});
   setTimeout(()=>{if(state==='over')show('over')},900);
 }
-function bestLabel(){const b=loadBest();$('bestT').textContent=b?'Your '+(ZEN?'zen ':'')+'best: '+b.toLocaleString():'';$('bankT').textContent='Bank '+money(SAVE.bank)+' - Driving: '+curCar().name}
+function bestLabel(){const b=loadBest();$('bestT').textContent=ZEN?'Zen mode - scores are not recorded':b?'Your best: '+b.toLocaleString():'';$('bankT').textContent='Bank '+money(SAVE.bank)+' - Driving: '+curCar().name}
 
 function loop(now){
   const dt=Math.min(0.05,(now-lastT)/1000||0);lastT=now;
