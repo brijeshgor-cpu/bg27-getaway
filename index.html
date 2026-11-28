@@ -85,6 +85,8 @@ h2{font-family:"Russo One",sans-serif;font-weight:400;font-size:40px;margin:0;co
 .tb{position:fixed;z-index:3;top:calc(10px + env(safe-area-inset-top));width:44px;height:44px;border-radius:12px;border:0;background:rgba(0,0,0,.45);color:#fff;font-size:18px;font-weight:700;touch-action:manipulation}
 #pauseB{right:12px}#soundB{right:62px}
 .row2{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}.btn.sm{font-size:15px;padding:10px 18px;min-height:46px}
+.modes{display:flex;gap:8px;width:100%;max-width:420px;margin:6px auto}.mode{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 4px;min-height:58px;border-radius:14px;border:2px solid rgba(255,255,255,.18);background:rgba(255,255,255,.07);color:#fff;cursor:pointer;font-family:inherit}.mode b{font-family:"Russo One",sans-serif;font-size:13.5px;letter-spacing:.3px}.mode span{font-size:11px;opacity:.75}.mode[aria-pressed=true]{background:#ffd34d;border-color:#ffd34d;color:#241a00}.mode[aria-pressed=true] span{opacity:.85}
+.credit{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));font-size:12px;font-weight:600;color:rgba(255,255,255,.7);background:rgba(0,0,0,.45);padding:4px 10px;border-radius:10px;pointer-events:none;z-index:6;letter-spacing:.3px}
 .bankline{font-size:14px;color:#5dff9a;font-weight:700}
 .bankbig{font-family:"Russo One",sans-serif;font-size:30px;color:#5dff9a}
 .sect{align-self:stretch;text-align:left;font-weight:700;font-size:15px;opacity:.85;margin-top:4px}
@@ -116,16 +118,17 @@ h2{font-family:"Russo One",sans-serif;font-weight:400;font-size:40px;margin:0;co
 <button id="brakeB" class="hidden" aria-label="Brake">HOLD TO BRAKE</button>
 <div id="nitro" class="hidden" aria-label="Nitro tank"><div id="nfill"></div><b id="ntxt">NITRO</b></div>
 
-<div class="ov" id="title"><div class="in">
+<div class="ov" id="title"><div class="credit">Designed by Bobby G</div><div class="in">
   <div class="lights"></div>
   <div class="tag">BG27</div>
   <h1>GETAWAY<b>DRIVER</b></h1>
   <div class="namebox"><label for="nameI">Driver name</label>
     <input id="nameI" maxlength="14" placeholder="Enter your name" autocomplete="nickname" enterkeyhint="go" spellcheck="false" autocapitalize="words"></div>
-  <button class="btn" id="playB">PLAY</button>
+  <div class="modes" role="group" aria-label="Game mode"><button class="mode" data-mode="chase"><b>POLICE CHASE</b><span>Escape the cops</span></button><button class="mode" data-mode="daily"><b>DAILY</b><span>Today's challenge</span></button><button class="mode" data-mode="arcade"><b>ARCADE</b><span>Beat the clock</span></button></div>
+<button class="btn" id="playB">PLAY</button>
   <button class="btn ghost" id="garageB">GARAGE</button>
   <div class="row2"><button class="btn ghost sm" id="viewB">VIEW: 3D</button><button class="btn ghost sm" id="timeB">TIME: NIGHT</button></div>
-  <div class="row2"><button class="btn ghost sm" id="modeB">MODE: POLICE CHASE</button><button class="btn ghost sm" id="radioB">RADIO: LO-FI</button></div>
+  <div class="row2"><button class="btn ghost sm" id="radioB">RADIO: LO-FI</button></div>
   <div class="bankline" id="bankT"></div>
   <div class="best" id="bestT"></div>
   <div class="miss" id="missT"></div>
@@ -1660,11 +1663,11 @@ $('garageO').addEventListener('click',()=>openGarage('over'));
 $('viewB').addEventListener('click',()=>setView(V3?'2d':'3d'));
 function setTime(m){TIMEM=m==='day'?'day':'night';try{localStorage.setItem('gd_time',TIMEM)}catch(e){}WX.night=TIMEM==='night'?1:0;const b=$('timeB');if(b)b.textContent='TIME: '+(TIMEM==='night'?'NIGHT':'DAY')}
 $('timeB').addEventListener('click',()=>setTime(TIMEM==='night'?'day':'night'));
-function setMode(z){MODE=(['chase','daily','arcade'].includes(z)?z:'chase');ZEN=MODE==='zen';DAILY=MODE==='daily';ARC=MODE==='arcade';try{localStorage.setItem('gd_mode',MODE)}catch(e){}const b=$('modeB');if(b)b.textContent='MODE: '+(ZEN?'ZEN (NO POLICE)':DAILY?'DAILY CHALLENGE':ARC?'ARCADE (BEAT THE CLOCK)':'POLICE CHASE');league.board=MODE==='zen'?'chase':MODE;bestLabel();renderBoards()}
+function setMode(z){MODE=(['chase','daily','arcade'].includes(z)?z:'chase');ZEN=MODE==='zen';DAILY=MODE==='daily';ARC=MODE==='arcade';try{localStorage.setItem('gd_mode',MODE)}catch(e){}document.querySelectorAll('[data-mode]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.mode===MODE)));const b=$('modeB');if(b)b.textContent='MODE: '+(ZEN?'ZEN (NO POLICE)':DAILY?'DAILY CHALLENGE':ARC?'ARCADE (BEAT THE CLOCK)':'POLICE CHASE');league.board=MODE==='zen'?'chase':MODE;bestLabel();renderBoards()}
 function setRadio(r,preview){RADST=r;try{localStorage.setItem('gd_radio',r)}catch(e){}const b=$('radioB');if(b)b.textContent='RADIO: '+RADION[r];
   if(preview&&state!=='play'){initAudio();if(AC&&AC.state==='suspended')AC.resume();stopMusic();clearTimeout(window.__rp);window.__rp=setTimeout(()=>{if(state==='play')return;startMusic();window.__rp=setTimeout(()=>{if(state!=='play')stopMusic()},7000)},300)}}
 $('radioB').addEventListener('click',()=>setRadio(RADST==='lofi'?'synth':RADST==='synth'?'dnb':'lofi',true));setRadio(RADST,false);
-$('modeB').addEventListener('click',()=>setMode(MODE==='chase'?'daily':MODE==='daily'?'arcade':'chase'));setMode(MODE);
+document.querySelectorAll('[data-mode]').forEach(x=>x.addEventListener('click',()=>{setMode(x.dataset.mode);blip(660,0.06,'square',0.08)}));setMode(MODE);
 $('garBack').addEventListener('click',()=>{show(garFrom);bestLabel()});
 $('soundB').addEventListener('click',()=>{muted=!muted;$('soundB').style.opacity=muted?0.4:1;if(master)master.gain.value=muted?0:0.8});
 
